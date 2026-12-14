@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wholesale Billing</title>
+<meta name="claude:search" content="A billing app for a wholesale food products business. Make estimate bills without GST or tax invoices with GST, add items by serial number or by voice command, and track stock. Estimate prints as a boxed paper bill with the total in words. Works on phone and desktop.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f5f6;--surface:#fff;--ink:#17232b;--mute:#5d6c76;--line:#d8e0e4;--pri:#17625c;--pri-ink:#fff;--acc:#e3a51b;--bad:#b3392f;--ok:#2a7a4b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10181c;--surface:#18232a;--ink:#e8eff2;--mute:#92a3ad;--line:#2a3a43;--pri:#4fb8ae;--pri-ink:#0b1a18;--acc:#f0b73a;--bad:#ef7d72;--ok:#62c48a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10181c;--surface:#18232a;--ink:#e8eff2;--mute:#92a3ad;--line:#2a3a43;--pri:#4fb8ae;--pri-ink:#0b1a18;--acc:#f0b73a;--bad:#ef7d72;--ok:#62c48a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--surface);z-index:10}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--surface);border-bottom:1px solid var(--line);z-index:9}
+.bar{max-width:980px;margin:auto;padding:10px 14px 0}
+h1{font-size:18px;font-weight:800;margin:0 0 8px}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 12px;font:inherit;font-weight:600;color:var(--mute);cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+main{max-width:980px;margin:auto;padding:14px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--mute);font-weight:600}
+input,select{width:100%;margin-top:3px;padding:9px 10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.btn{background:var(--pri);color:var(--pri-ink);border:0;border-radius:6px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn.bad{background:var(--bad);color:#fff}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.row>*{flex:1 1 140px}
+.row>.btn{flex:0 0 auto}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td input{margin:0;padding:6px;min-width:64px}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.tot{margin-left:auto;max-width:320px;margin-top:12px}
+.tot div{display:flex;justify-content:space-between;padding:3px 0}
+.tot .g{font-size:20px;font-weight:800;border-top:2px solid var(--ink);margin-top:6px;padding-top:8px}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.low{color:var(--bad);border-color:var(--bad)}
+.msg{margin:10px 0 0;font-weight:600;color:var(--bad)}
+.msg.ok{color:var(--ok)}
+.mute{color:var(--mute)}
+.empty{padding:18px;text-align:center;color:var(--mute)}
+.inv h2{font-size:20px}
+.inv .two{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.est{background:#fff;color:#000;font-family:"Times New Roman",Georgia,serif;max-width:560px;margin:auto;border:2px solid #000}
+.et{width:100%;border-collapse:collapse;font-size:17px;table-layout:fixed}
+.et td,.et th{border:1px solid #000;padding:2px 6px;color:#000;font-size:17px;font-weight:400;text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.et .c{text-align:center}.et .r{text-align:right}.et .b{font-weight:700}
+.et .big{font-size:28px;font-weight:700;font-style:italic}
+.et th{font-weight:700}
+.et td.e{height:28px}
+@page{size:A4;margin:10mm}
+@media print{
+  header,.noprint{display:none!important}
+  body{background:#fff!important;color:#000!important}
+  body::before{display:none}
+  main{max-width:none!important;margin:0!important;padding:0!important}
+  .panel{border:0!important;box-shadow:none!important}
+  .scroll{overflow:visible!important}
+  .est{max-width:100%;margin:0 auto;break-inside:avoid;page-break-inside:avoid}
+  .inv{margin:0!important;padding:0!important;break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header><div class="bar"><h1 id="bizname">Wholesale Billing</h1>
+<nav role="tablist" id="tabs"></nav></div></header>
+<main id="view"></main><datalist id="packs"></datalist>
+<script>
+var PACKS=["10gm","40gm","50gm","100gm","200gm","250gm","1/2kg","1kg","5kg","10kg"];
+var TABS=[["bill","New bill"],["inv","Bills"],["prod","Products"],["stock","Stock"],["set","Settings"]];
+var S={biz:{name:"My Food Traders",gstin:"",addr:"",phone:"",next:1,prefix:"INV-",nextEst:1,estPrefix:"EST-"},products:[],invoices:[]};
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+var cart=[],cust={name:"",phone:"",gstin:"",inter:false,gst:false},billDate=today(),tab="bill",viewInv=null,note="",vmsg="",vok=true,vtxt="",listening=false,rec=null,confirmId=null,confirmB=null,viewPrev=false,imgNote="",imgData="",imgFor=null,edit=null;
+try{var raw=localStorage.getItem("wb1");if(raw){S=JSON.parse(raw)}}catch(e){}
+if(!S.products.length&&!S.invoices.length){S.products=[
+{id:1,name:"Arrow Atta 50 kg",hsn:"1101",unit:"bag",price:1870,gst:5,stock:40,low:10},
+{id:2,name:"Maida 50 kg",hsn:"1101",unit:"bag",price:1920,gst:5,stock:30,low:10},
+{id:3,name:"Cornflour 50 kg",hsn:"1108",unit:"bag",price:2900,gst:5,stock:20,low:5},
+{id:4,name:"Kaju - 50g",hsn:"0801",unit:"kg",price:920,gst:12,stock:30,low:5},
+{id:5,name:"Kishmish 250g",hsn:"0806",unit:"kg",price:470,gst:12,stock:25,low:5},
+{id:6,name:"Black Tilli 250g",hsn:"1207",unit:"kg",price:215,gst:5,stock:60,low:10}]}
+S.products.forEach(function(p,i){if(!p.sn)p.sn=i+1});S.biz.phone=S.biz.phone||"";if(S.biz.fee30==null)S.biz.fee30=4;if(S.biz.fee50==null)S.biz.fee50=6;
+function save(){try{localStorage.setItem("wb1",JSON.stringify(S))}catch(e){}}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function m(n){return "₹"+(Math.round(n*100)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function r2(x){return Math.round(x*100)/100}
+function n2(x){x=r2(x);return Number.isInteger(x)?String(x):x.toFixed(2)}
+function fd(s){return String(s).split("-").reverse().join("-")}
+function P(id){return S.products.filter(function(p){return p.id==id})[0]}
+function sorted(){return S.products.slice().sort(function(a,b){return a.sn-b.sn})}
+function bySn(n){return sorted().filter(function(p){return p.sn==n})[0]}
+function plabel(p){return p.sn+". "+p.name+(p.pack?" "+p.pack:"")}
+function nextSn(){return S.products.reduce(function(a,p){return Math.max(a,p.sn||0)},0)+1}
+function sameUnit(l,p){return String(l.unit||"").trim().toLowerCase()==String(p.unit||"").trim().toLowerCase()}
+function feeOf(p){var f=p.fee;if(f!=null&&f!==""&&!isNaN(f))return +f;return p.bagKg==30?S.biz.fee30:p.bagKg==50?S.biz.fee50:0}
+function lineAmt(l){if(!(l.qty>0)&&l.kgs>0)return l.kgs*l.rate;return l.qty*(l.per>0?l.per:1)*l.rate+l.qty*(l.fee||0)}
+function calc(lines,inter,useGst){var t=0,g=0;lines.forEach(function(l){l.taxable=(!useGst&&l.amt!=null)?l.amt:lineAmt(l);l.tax=useGst?l.taxable*l.gst/100:0;t+=l.taxable;g+=l.tax});
+var sum=t+g;return{taxable:t,tax:g,half:g/2,round:Math.round(sum)-sum,total:Math.round(sum),inter:inter,est:!useGst}}
+function words(n){var a="One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen".split(" "),b="Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety".split(" ");
+function t(x){return x<20?a[x-1]:b[Math.floor(x/10)-2]+(x%10?" "+a[x%10-1]:"")}
+function h(x){return (x>99?a[Math.floor(x/100)-1]+" Hundred"+(x%100?" ":""):"")+(x%100?t(x%100):"")}
+if(!n)return "Zero";
+var r=[[Math.floor(n/1e7),"Crore"],[Math.floor(n%1e7/1e5),"Lakh"],[Math.floor(n%1e5/1e3),"Thousand"]].map(function(p){return p[0]?t(p[0])+" "+p[1]:""}).filter(Boolean);
+if(n%1000)r.push(h(n%1000));return r.join(" ")}
+function go(t){tab=t;viewInv=null;viewPrev=false;confirmB=null;note="";draw()}
+function draw(){$("packs").innerHTML=PACKS.map(function(x){return '<option value="'+x+'">'}).join("");$("bizname").textContent=S.biz.name||"Wholesale Billing";
+$("tabs").innerHTML=TABS.map(function(t){return '<button role="tab" aria-selected="'+(t[0]==tab&&!viewInv)+'" onclick="go(\''+t[0]+'\')">'+t[1]+'</button>'}).join("");
+$("view").innerHTML=viewInv?invoiceView():({bill:billView,inv:listView,prod:prodView,stock:stockView,set:setView})[tab]()}
+
+/* ---------- New bill ---------- */
+function billView(){
+var opts=sorted().map(function(p){return '<option value="'+esc(plabel(p))+'"></option>'}).join("");
+var c=calc(cart.map(function(l){var p=P(l.pid);return{qty:l.qty,rate:l.rate,amt:l.amt,per:l.per,fee:l.fee,kgs:l.kgs,gst:p?p.gst:0}}),cust.inter,cust.gst);
+var rows=cart.map(function(l,i){var p=P(l.pid)||{name:"?",gst:0,sn:"?"};
+return '<tr><td>'+p.sn+'</td><td>'+esc(cname(p,l))+'</td>'+'<td><input list="packs" value="'+esc(l.pack||"")+'" placeholder="–" style="min-width:76px" onchange="cart['+i+'].pack=this.value.trim();draw()" aria-label="Packing size"></td>'+'<td><input type="number" min="0" step="any" value="'+(l.kgs||"")+'" placeholder="–" style="min-width:56px" onchange="cart['+i+'].kgs=parseFloat(this.value)||0;draw()" aria-label="Kg sold, shown in commodity name"></td>'+
+'<td><input type="number" min="0" step="any" value="'+l.qty+'" onchange="setL('+i+',\'qty\',this.value)" aria-label="Quantity"></td>'+
+'<td><input value="'+esc(l.unit)+'" style="min-width:52px" onchange="cart['+i+'].unit=this.value;draw()" aria-label="Unit"></td>'+'<td><input type="number" min="0" step="any" value="'+(l.per||"")+'" placeholder="–" style="min-width:56px" onchange="setL('+i+',\'per\',this.value)" aria-label="Units per bag"></td>'+
+'<td><input type="number" min="0" step="any" value="'+(l.rate||"")+'" placeholder="Rate" onchange="setL('+i+',\'rate\',this.value)" aria-label="Rate"></td>'+
+(cust.gst?'<td class="n">'+p.gst+'%</td><td class="n">'+m(lineAmt(l))+'</td>':'<td><input type="number" min="0" step="any" value="'+r2(l.amt!=null?l.amt:lineAmt(l))+'" onchange="setL('+i+',\'amt\',this.value)" aria-label="Amount"></td>')+
+'<td><button class="btn ghost sm" onclick="cart.splice('+i+',1);draw()">Remove</button></td></tr>'}).join("");
+return '<div class="panel"><h2>Customer</h2><div class="grid">'+
+'<label>Customer / place<input id="cn" value="'+esc(cust.name)+'" onchange="cust.name=this.value"></label>'+
+'<label>Phone<input id="cp" type="tel" value="'+esc(cust.phone)+'" onchange="cust.phone=this.value"></label>'+
+'<label>Date<input id="cd" type="date" value="'+billDate+'" onchange="billDate=this.value"></label>'+
+'<label>Bill type<select onchange="cust.gst=this.value==\'1\';draw()"><option value="0"'+(cust.gst?'':' selected')+'>Estimate (no GST)</option><option value="1"'+(cust.gst?' selected':'')+'>Tax invoice (with GST)</option></select></label>'+
+(cust.gst?'<label>GSTIN (optional)<input id="cg" value="'+esc(cust.gstin)+'" onchange="cust.gstin=this.value"></label><label>Tax type<select onchange="cust.inter=this.value==\'1\';draw()"><option value="0"'+(cust.inter?'':' selected')+'>Same state (CGST + SGST)</option><option value="1"'+(cust.inter?' selected':'')+'>Other state (IGST)</option></select></label>':'')+'</div></div>'+
+'<div class="panel"><h2>Add items</h2>'+(S.products.length?
+'<div class="row"><label>Serial no.<input id="sn" type="number" min="1" inputmode="numeric" oninput="pv()" onkeydown="kd(event)"></label><label>Packing<input id="sk" list="packs" autocomplete="off" placeholder="10gm, 5kg" onkeydown="kp(event)"></label><label>Kg sold<input id="sg" type="number" min="0" step="any" inputmode="decimal" placeholder="optional" onkeydown="kg2(event)"></label><label>Qty<input id="sq" type="number" min="0" step="any" value="0" onkeydown="kq(event)"></label><label>Rate (₹)<input id="sr" type="number" min="0" step="any" inputmode="decimal" placeholder="Your price" onkeydown="kr(event)"></label><button class="btn" onclick="addSn()">Add</button></div>'+
+'<div id="pvn" class="mute" style="min-height:20px;margin:6px 0 12px"></div>'+
+'<div class="row"><label>Type a name or pick from the list<input id="addp" list="plist" autocomplete="off" placeholder="e.g. arrow atta" onkeydown="if(event.key===\'Enter\')addItem()"><datalist id="plist">'+opts+'</datalist></label><button class="btn ghost" onclick="addItem()">Add item</button></div>'+
+'<div class="row" style="margin-top:12px"><label>Speak or type a command<input id="vt" value="'+esc(vtxt)+'" oninput="vtxt=this.value" placeholder="5 bags arrow atta at 1870, next kaju 3 kg at 920" onkeydown="if(event.key===\'Enter\')runVt()"></label><button class="btn ghost" onclick="mic()">'+(listening?'Stop':'🎤 Speak')+'</button><button class="btn" onclick="runVt()">Add</button></div>'+
+(vmsg?'<p class="msg'+(vok?' ok':'')+'" role="status">'+esc(vmsg)+'</p>':''):'<div class="empty">Add products first in the Products tab.</div>')+'</div>'+
+'<div class="panel"><h2>Bill ('+cart.length+' items)</h2>'+(cart.length?'<p class="mute" style="margin:0 0 10px;font-size:13px">Per bag: how many rate units are in one bag (30 if the rate is per kg, 6 if the rate is per 5 kg pack). Leave blank if the rate is per bag. Amount = qty × per bag × rate. Kg sold appears inside the commodity name. If Qty is 0, Amount = kg sold × rate and the kg shows in the Qty column instead.</p>':'')+(cart.length?'<div class="scroll"><table><tr><th>Sl</th><th>Commodity</th><th>Pack</th><th>Kg</th><th>Qty</th><th>Unit</th><th>Per bag</th><th>Rate</th>'+(cust.gst?'<th class="n">GST</th>':'')+'<th class="n">Amount</th><th></th></tr>'+rows+'</table></div>'+totals(c)+
+'<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" onclick="cart=[];note=\'\';draw()">Clear</button><button class="btn ghost" onclick="saveBill(true)">Preview bill</button><button class="btn ghost" onclick="saveBill(false,\'print\')">Save &amp; print</button><button class="btn ghost" onclick="saveBill(false,\'share\')">Save &amp; share image</button><button class="btn" onclick="saveBill()">'+(cust.gst?'Save invoice':'Save estimate')+'</button></div>':'<div class="empty">No items yet. Enter a serial number, pick a product or use the voice box.</div>')+
+(note?'<p class="msg" role="status">'+esc(note)+'</p>':'')+'</div>'}
+function totals(c){if(c.est)return '<div class="tot"><div class="g"><span>Total</span><span>'+m(c.total)+'</span></div></div>';
+return '<div class="tot"><div><span>Taxable value</span><span>'+m(c.taxable)+'</span></div>'+
+(c.inter?'<div><span>IGST</span><span>'+m(c.tax)+'</span></div>':'<div><span>CGST</span><span>'+m(c.half)+'</span></div><div><span>SGST</span><span>'+m(c.half)+'</span></div>')+
+'<div><span class="mute">Round off</span><span>'+m(c.round)+'</span></div><div class="g"><span>Total</span><span>'+m(c.total)+'</span></div></div>'}
+function kd(e){if(e.key==="Enter"){e.preventDefault();$("sk").focus();$("sk").select()}}function kp(e){if(e.key==="Enter"){e.preventDefault();$("sg").focus();$("sg").select()}}function kg2(e){if(e.key==="Enter"){e.preventDefault();$("sq").focus();$("sq").select()}}
+function kq(e){if(e.key==="Enter"){e.preventDefault();$("sr").focus();$("sr").select()}}function kr(e){if(e.key==="Enter"){e.preventDefault();addSn()}}
+function pv(){var p=bySn(+$("sn").value);$("sk").value=p?(p.pack||""):"";$("sr").value=p&&p.price?p.price:"";$("pvn").textContent=p?p.name+" · "+(p.price?"usual rate "+m(p.price)+(p.per>0?" × "+p.per+" per "+p.unit:" per "+p.unit):"enter your rate")+" · "+p.stock+" in stock":($("sn").value?"No product with this serial number.":"")}
+function addLine(p,q,rate,unit,pack,kgs){unit=unit||p.unit;pack=pack==null?(p.pack||""):pack;kgs=kgs||0;var ex=cart.filter(function(l){return l.pid==p.id&&l.unit==unit&&(l.pack||"")==pack&&(l.kgs||0)==kgs&&(rate==null||rate==l.rate)})[0];
+if(ex){ex.qty+=q;ex.amt=null}else cart.push({pid:p.id,qty:q,rate:rate!=null?rate:p.price,unit:unit,pack:pack,kgs:kgs,per:unit==p.unit?(p.per||0):0,fee:unit==p.unit?feeOf(p):0,amt:null})}
+function addSn(){var p=bySn(+$("sn").value),q=isNaN(parseFloat($("sq").value))?0:parseFloat($("sq").value);
+if(!p){vmsg="No product with that serial number.";vok=false;draw();return}
+var rt=parseFloat($("sr").value);addLine(p,q,rt>0?rt:null,null,$("sk").value.trim(),parseFloat($("sg").value)||0);vmsg="";note="";draw();$("sn").focus()}
+function findP(s){s=s.trim();if(!s)return null;var l=s.toLowerCase();var e=sorted().filter(function(p){return plabel(p).toLowerCase()==l||(p.name+(p.pack?" "+p.pack:"")).toLowerCase()==l||p.name.toLowerCase()==l})[0];if(e)return e;if(/^\d+$/.test(s)){var b=bySn(+s);if(b)return b}return byName(l)}
+function addItem(){var p=findP($("addp").value);if(!p){vmsg="No product matches. Type part of the name or pick from the list.";vok=false;draw();return}addLine(p,0);note="";vmsg="";draw()}
+function setL(i,k,v){if(k=="amt"){cart[i].amt=v===""?null:Math.max(0,parseFloat(v)||0)}else{cart[i][k]=Math.max(0,parseFloat(v)||0);cart[i].amt=null}draw()}
+
+/* ---------- Voice and typed commands ---------- */
+var NW={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,"twenty five":25,twenty:20,thirty:30,forty:40,fifty:50,hundred:100};
+var STOP="add bag bags kg kgs kilo kilos the and for of please serial number item quantity qty rate each piece pieces".split(" ");
+function byName(s){var ws=s.replace(/[^a-z ]/g," ").split(/\s+/).filter(function(w){return w.length>=3&&STOP.indexOf(w)<0}),best=null,bs=0;
+if(!ws.length)return null;
+S.products.forEach(function(p){var n=p.name.toLowerCase(),sc=0;ws.forEach(function(w){if(n.indexOf(w)>=0)sc++});if(sc>bs){bs=sc;best=p}});return best}
+function voiceAdd(txt){
+var t=" "+txt.toLowerCase().replace(/-/g," ").replace(/\./g,",")+" ",ok=[],bad=[];
+Object.keys(NW).forEach(function(w){t=t.replace(new RegExp("\\b"+w+"\\b","g"),NW[w])});
+t.split(/,|;|\bnext\b|\bthen\b|\balso\b/).forEach(function(ch){ch=ch.trim();if(!ch)return;
+var p=null,q=null,rate=null,unit=null,k;
+if(k=ch.match(/\b(?:rate|at)\s*(\d+(?:\.\d+)?)/)){rate=+k[1];ch=ch.replace(k[0]," ")}
+if(k=ch.match(/(\d+(?:\.\d+)?)\s*(bags?|kgs?|kilos?)\b/)){q=+k[1];unit=/^b/.test(k[2])?"bag":"kg";ch=ch.replace(k[0]," ")}
+if(k=ch.match(/\b(?:serial|sl|item|number|no)\s*(?:number|no)?\s*(\d+)/)){p=bySn(+k[1]);ch=ch.replace(k[0]," ")}
+if(k=ch.match(/\b(?:quantity|qty)\s*(\d+(?:\.\d+)?)/)){q=+k[1];ch=ch.replace(k[0]," ")}
+var nums=ch.match(/\d+(?:\.\d+)?/g)||[];
+var lt=ch.replace(/[^a-z ]/g," ").split(/\s+/).filter(function(w){return w.length>=3&&STOP.indexOf(w)<0});
+if(!p&&!lt.length&&nums.length){p=bySn(+nums[0]);if(q==null&&nums.length>1)q=+nums[1]}
+else if(!p){p=byName(ch);if(q==null&&nums.length)q=+nums[0]}
+else if(q==null&&nums.length)q=+nums[0];
+if(!p){bad.push(ch);return}
+q=q>0?q:0;addLine(p,q,rate,unit);ok.push(q+" "+(unit||p.unit)+" "+p.name)});
+vmsg=(ok.length?"Added: "+ok.join("; ")+". ":"")+(bad.length?"Could not match: "+bad.join("; ")+".":"");
+if(!vmsg)vmsg="Nothing heard. Try again.";vok=!bad.length&&ok.length>0;note="";draw()}
+function runVt(){var s=$("vt").value.trim();vtxt="";if(!s){vmsg="Type or say what to add.";vok=false;draw();return}voiceAdd(s)}
+function mic(){var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(listening&&rec){rec.stop();return}
+if(!SR){vmsg="Voice is not supported in this browser. Tap the box and use your keyboard’s mic instead.";vok=false;draw();return}
+rec=new SR();rec.lang="en-IN";rec.interimResults=false;rec.continuous=false;
+rec.onresult=function(e){voiceAdd(e.results[0][0].transcript)};
+rec.onerror=function(e){listening=false;vmsg=(e.error=="not-allowed"||e.error=="service-not-allowed")?"The microphone is blocked here. Allow it in your browser settings, or use your keyboard’s mic in the box.":"Voice error: "+e.error;vok=false;draw()};
+rec.onend=function(){listening=false;draw()};
+try{rec.start();listening=true;vmsg="Listening… say for example: 5 bags arrow atta";vok=true;draw()}catch(x){listening=false;vmsg="Could not start the microphone.";vok=false;draw()}}
+
+/* ---------- Save, view, list ---------- */
+function cname(p,l){var s=p.name+(l.pack?" "+l.pack:"");
+if(l.qty>0&&p.bagKg>0&&/bag/i.test(l.unit||"")){var w=p.bagKg+"kg";if(s.replace(/\s/g,"").toLowerCase().indexOf(w)<0)s+=" "+w}
+if(l.kgs>0&&l.qty>0)s+=" "+l.kgs+"kg";return s}
+function saveBill(prev,after){
+cust.name=$("cn").value;cust.phone=$("cp").value;billDate=$("cd").value||today();if($("cg"))cust.gstin=$("cg").value;
+if(!cust.name.trim()){note="Enter the customer name.";draw();return}
+var lines=[];
+for(var i=0;i<cart.length;i++){var l=cart[i],p=P(l.pid);if(!(l.qty>0)&&!(l.kgs>0)){note="Enter a quantity or the kg sold for "+p.name+".";draw();return}
+if(!(l.rate>0)&&!(l.amt>0)){note="Enter the rate for "+p.name+".";draw();return}
+if(sameUnit(l,p)&&l.qty>p.stock){note="Only "+p.stock+" "+p.unit+" of "+p.name+" in stock. Lower the quantity or add stock.";draw();return}
+lines.push({name:cname(p,l),hsn:p.hsn,unit:l.unit,qty:l.qty,rate:l.rate,per:l.per,fee:l.fee,kgs:l.kgs,gst:cust.gst?p.gst:0,amt:cust.gst?null:l.amt})}
+var c=calc(lines,cust.inter,cust.gst),est=!cust.gst;
+var inv={est:est,no:est?(S.biz.estPrefix||"EST-")+String(S.biz.nextEst||1).padStart(4,"0"):S.biz.prefix+String(S.biz.next).padStart(4,"0"),date:billDate,cust:JSON.parse(JSON.stringify(cust)),lines:lines,c:c};
+if(prev){viewInv=inv;viewPrev=true;draw();scrollTo(0,0);return}
+inv.sd=cart.filter(function(l){return sameUnit(l,P(l.pid))}).map(function(l){return{pid:l.pid,q:l.qty}});
+cart.forEach(function(l){var p=P(l.pid);if(sameUnit(l,p))p.stock-=l.qty});
+if(est)S.biz.nextEst=(S.biz.nextEst||1)+1;else S.biz.next++;
+S.invoices.unshift(inv);save();cart=[];cust={name:"",phone:"",gstin:"",inter:false,gst:cust.gst};billDate=today();vmsg="";viewPrev=false;viewInv=inv;draw();if(after)shareBill(after)}
+function invoiceView(){var v=viewInv;if(viewPrev)return '<div class="row noprint" style="margin-bottom:12px;justify-content:space-between"><button class="btn ghost" onclick="viewInv=null;viewPrev=false;draw()">Back to edit</button><span class="mute">Preview only — nothing saved yet.</span><button class="btn ghost" onclick="window.print()">Print preview</button><button class="btn" onclick="viewInv=null;viewPrev=false;draw();saveBill()">Save bill</button></div>'+(v.est?estView(v):gstView(v));
+var back='<div class="row noprint" style="margin-bottom:12px;justify-content:space-between"><button class="btn ghost" onclick="go(\'inv\')">Back to bills</button><button class="btn" onclick="shareBill(\'share\')">Share as image</button><button class="btn" onclick="shareBill(\'print\')">Print</button>'+(confirmB===v?'<button class="btn bad sm" onclick="delBill(viewInv)">Confirm delete</button>':'<button class="btn ghost sm" onclick="confirmB=viewInv;draw()">Delete bill</button>')+'</div>';
+return back+(imgFor===v&&imgNote?'<p class="msg ok noprint" role="status">'+esc(imgNote)+'</p>':'')+(imgFor===v&&imgData?'<div class="noprint mute" style="margin-bottom:8px">Press and hold the image to save or share it.</div><img src="'+imgData+'" alt="Bill image" style="max-width:100%;border:1px solid var(--line);margin-bottom:12px">':'')+(v.est?estView(v):gstView(v))}
+function billCanvas(v){
+var est=v.est,c=v.c,sc=2,W=680,F='"Times New Roman",Georgia,serif';
+var cols=est?[[50,"c","Sl."],[300,"l","Commodity"],[110,"r","Qty"],[100,"r","Rate"],[120,"r","Amount"]]:[[44,"c","Sl."],[256,"l","Item"],[100,"r","Qty"],[100,"r","Rate"],[60,"r","GST"],[120,"r","Taxable"]];
+var mc=document.createElement("canvas").getContext("2d");mc.font="20px "+F;
+function wrap(t,w){var out=[],cur="";String(t).split(" ").forEach(function(s){var tr=cur?cur+" "+s:s;if(cur&&mc.measureText(tr).width>w){out.push(cur);cur=s}else cur=tr});out.push(cur);return out}
+var rows=v.lines.map(function(l,i){var q=l.qty>0?n2(l.qty)+" "+l.unit:(l.kgs>0?n2(l.kgs)+"kg":"");
+var cells=est?[String(i+1),l.name,q,n2(l.rate),n2(l.taxable)]:[String(i+1),l.name+(l.hsn?" (HSN "+l.hsn+")":""),q,n2(l.rate)+(l.per>0?" ×"+l.per:""),l.gst+"%",n2(l.taxable)];
+var w=cells.map(function(t,k){return wrap(t,cols[k][0]-12)});
+return{w:w,h:Math.max.apply(null,w.map(function(a){return a.length}))*26+8}});
+var tots=est?[["Total Amount",n2(c.total),1]]:[["Taxable value",n2(c.taxable)]].concat(c.inter?[["IGST",n2(c.tax)]]:[["CGST",n2(c.half)],["SGST",n2(c.half)]],[["Round off",n2(c.round)],["Total",n2(c.total),1]]);
+var left=est?(S.biz.phone?"Mobile No. "+S.biz.phone:""):(S.biz.gstin?"GSTIN: "+S.biz.gstin:"");
+var cl=v.cust.name+(v.cust.phone?"  ("+v.cust.phone+")":"")+(!est&&v.cust.gstin?"  GSTIN: "+v.cust.gstin:"");
+var H=172+rows.reduce(function(a,r){return a+r.h},0)+(est?60:0)+tots.length*32+(est?80:12);
+var cv=document.createElement("canvas");cv.width=W*sc;cv.height=H*sc;var x=cv.getContext("2d");x.scale(sc,sc);
+x.fillStyle="#fff";x.fillRect(0,0,W,H);x.fillStyle="#000";x.strokeStyle="#000";x.lineWidth=1;x.textBaseline="middle";
+function T(t,px,py,al,f){x.font=f||"20px "+F;x.textAlign=al;x.fillText(t,px,py)}
+function HL(yy){x.beginPath();x.moveTo(0,yy);x.lineTo(W,yy);x.stroke()}
+function VL(p,y1,y2){x.beginPath();x.moveTo(p,y1);x.lineTo(p,y2);x.stroke()}
+var B="bold 20px "+F,y=0,xs=[0];
+cols.forEach(function(cc){xs.push(xs[xs.length-1]+cc[0])});
+function PX(k,al){return al=="c"?(xs[k]+xs[k+1])/2:al=="r"?xs[k+1]-6:xs[k]+6}
+function AL(al){return al=="c"?"center":al=="r"?"right":"left"}
+T(S.biz.name,W/2,20,"center","italic bold 30px "+F);y=40;HL(y);
+T(est?"ESTIMATE  (Original)":"TAX INVOICE  No: "+v.no,W/2,y+16,"center");y+=32;HL(y);
+T(left,8,y+16,"left");T("Date: "+fd(v.date),W-8,y+16,"right");y+=32;HL(y);
+T(cl,W/2,y+17,"center",B);y+=34;HL(y);
+var tp=y;
+cols.forEach(function(cc,k){T(cc[2],PX(k,cc[1]),y+17,AL(cc[1]),B)});y+=34;HL(y);
+rows.forEach(function(r){r.w.forEach(function(ls,k){ls.forEach(function(t,j){T(t,PX(k,cols[k][1]),y+17+j*26,AL(cols[k][1]))})});y+=r.h;HL(y)});
+if(est){y+=30;HL(y);y+=30;HL(y)}
+xs.slice(1,-1).forEach(function(p){VL(p,tp,y)});
+var tt=y;
+tots.forEach(function(t){var f=t[2]?B:null;T(t[0],xs[xs.length-2]-8,y+16,"right",f);T(t[1],W-6,y+16,"right",f);y+=32;HL(y)});
+VL(xs[xs.length-2],tt,y);
+if(est){T("(Rupees "+words(c.total)+" only)",8,y+18,"left");T("Thank you for purchase",8,y+56,"left","italic bold 20px "+F)}
+x.lineWidth=3;x.strokeRect(1.5,1.5,W-3,H-3);return cv}
+function shareBill(mode){var v=viewInv;if(!v)return;
+if(mode==="print"){window.print();return}
+var nm=(v.est?"Estimate-":"Invoice-")+v.no+".png",cv=billCanvas(v);
+function inline(msg){imgFor=v;imgData=cv.toDataURL("image/png");imgNote=msg;draw()}
+function fallback(b){var dl=(window.claude&&claude.use)?claude.use("downloads"):Promise.resolve(null);
+dl.then(function(d){if(!d){inline("Sharing is not available here.");return}
+return d.save({filename:nm,data:b}).then(function(){imgFor=v;imgData="";imgNote="Image saved as "+nm+". Open it to share or print.";draw()}).catch(function(e){if(e&&e.code==="declined")return;inline("Could not save the image here.")})}).catch(function(){inline("Could not save the image here.")})}
+cv.toBlob(function(b){if(!b){inline("Could not create the image.");return}
+var f=null;try{f=new File([b],nm,{type:"image/png"})}catch(e){}
+if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:nm}).catch(function(e){if(!e||e.name!=="AbortError")fallback(b)});return}
+fallback(b)},"image/png")}
+function estView(v){var c=v.c,pad='<tr><td class="e"></td><td></td><td></td><td></td><td></td></tr>';
+var rows=v.lines.map(function(l,i){return '<tr><td class="c">'+(i+1)+'</td><td>'+esc(l.name)+'</td><td class="r">'+(l.qty>0?n2(l.qty)+' '+esc(l.unit):(l.kgs>0?n2(l.kgs)+'kg':''))+'</td><td class="r">'+n2(l.rate)+'</td><td class="r">'+n2(l.taxable)+'</td></tr>'}).join("");
+return '<div class="est"><table class="et"><colgroup><col style="width:42px"><col><col style="width:86px"><col style="width:64px"><col style="width:84px"></colgroup>'+
+'<tr><td colspan="5" class="c big">'+esc(S.biz.name)+'</td></tr>'+
+'<tr><td colspan="5" class="c">ESTIMATE &nbsp;(Original)</td></tr>'+
+'<tr><td colspan="3">'+(S.biz.phone?'Mobile No. '+esc(S.biz.phone):'&nbsp;')+'</td><td colspan="2" class="r">Date: '+fd(v.date)+'</td></tr>'+
+'<tr><td colspan="5" class="c b">'+esc(v.cust.name)+(v.cust.phone?' &nbsp;('+esc(v.cust.phone)+')':'')+'</td></tr>'+
+'<tr><th>Sl.</th><th>Commodity</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>'+rows+pad+pad+
+'<tr><td colspan="4" class="r">Total Amount</td><td class="r b">'+n2(c.total)+'</td></tr></table>'+
+'<div style="padding:4px 6px">(Rupees '+words(c.total)+' only)</div><div style="padding:14px 6px 8px;font-weight:700;font-style:italic">Thank you for purchase</div></div>'}
+function gstView(v){var c=v.c;
+var rows=v.lines.map(function(l,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(l.name)+'<div class="mute" style="font-size:12px">HSN '+esc(l.hsn)+'</div></td><td class="n">'+(l.qty>0?l.qty+' '+esc(l.unit):(l.kgs>0?l.kgs+'kg':''))+'</td><td class="n">'+m(l.rate)+(l.per>0?' <span class="mute">× '+l.per+'</span>':'')+'</td><td class="n">'+l.gst+'%</td><td class="n">'+m(l.taxable)+'</td></tr>'}).join("");
+return '<div class="panel inv"><div class="two"><div><h2>'+esc(S.biz.name)+'</h2><div class="mute">'+esc(S.biz.addr)+'</div>'+(S.biz.gstin?'<div>GSTIN: '+esc(S.biz.gstin)+'</div>':'')+'</div>'+
+'<div><strong>Tax invoice</strong><div>No: '+esc(v.no)+'</div><div>Date: '+fd(v.date)+'</div></div></div>'+
+'<div class="two"><div><div class="mute">Billed to</div><strong>'+esc(v.cust.name)+'</strong><div>'+esc(v.cust.phone)+'</div>'+(v.cust.gstin?'<div>GSTIN: '+esc(v.cust.gstin)+'</div>':'')+'</div></div>'+
+'<div class="scroll"><table><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">GST</th><th class="n">Taxable</th></tr>'+rows+'</table></div>'+totals(c)+'</div>'}
+function delBill(v){var ix=S.invoices.indexOf(v);if(ix<0)return;(v.sd||[]).forEach(function(s){var p=P(s.pid);if(p)p.stock+=s.q});S.invoices.splice(ix,1);confirmB=null;viewInv=null;viewPrev=false;tab="inv";save();draw()}
+function listView(){
+if(!S.invoices.length)return '<div class="panel empty">No bills yet. Create your first one in New bill.</div>';
+var sum=S.invoices.reduce(function(a,i){return a+i.c.total},0);
+return '<div class="panel"><h2>Bills ('+S.invoices.length+') · Total '+m(sum)+'</h2><div class="scroll"><table><tr><th>No</th><th>Date</th><th>Customer</th><th class="n">Total</th><th></th></tr>'+
+S.invoices.map(function(v,i){return '<tr><td>'+esc(v.no)+(v.est?' <span class="tag">Estimate</span>':'')+'</td><td>'+fd(v.date)+'</td><td>'+esc(v.cust.name)+'</td><td class="n">'+m(v.c.total)+'</td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="viewInv=S.invoices['+i+'];draw()">Open</button> '+(confirmB===S.invoices[i]?'<button class="btn bad sm" onclick="delBill(S.invoices['+i+'])">Confirm delete</button>':'<button class="btn ghost sm" onclick="confirmB=S.invoices['+i+'];draw()">Delete</button>')+'</td></tr>'}).join("")+'</table></div></div>'}
+
+/* ---------- Products ---------- */
+function prodView(){var e=edit||{sn:nextSn(),name:"",hsn:"",unit:"bag",price:"",gst:5,stock:0,low:5};
+var form='<div class="panel"><h2>'+(edit?'Edit product':'Add product')+'</h2><div class="grid">'+
+'<label>Serial no.<input id="pi" type="number" min="1" value="'+esc(e.sn)+'"></label><label>Name<input id="pn" value="'+esc(e.name)+'"></label>'+
+'<label>Unit (bag, kg, box)<input id="pu" value="'+esc(e.unit)+'"></label><label>Per bag (units in 1 bag, optional)<input id="pk" type="number" min="0" step="any" placeholder="30 if rate is per kg" value="'+(e.per||"")+'"></label><label>Packing size (optional)<input id="pc" list="packs" autocomplete="off" placeholder="e.g. 10gm, 50kg" value="'+esc(e.pack||"")+'"></label><label>Bag weight (kg, optional)<input id="pb" type="number" min="0" step="any" placeholder="30 or 50" value="'+(e.bagKg||"")+'"></label><label>Association fee (₹ per bag)<input id="pf" type="number" min="0" step="any" placeholder="Blank = by bag weight" value="'+(e.fee==null?"":e.fee)+'"></label><label>Usual rate (₹, optional)<input id="pp" type="number" min="0" step="any" placeholder="Leave blank, set at billing" value="'+(e.price||"")+'"></label>'+
+'<label>HSN code (for GST bills)<input id="ph" value="'+esc(e.hsn)+'"></label>'+
+'<label>GST % (for GST bills)<select id="pg">'+[0,5,12,18,28].map(function(g){return '<option'+(g==e.gst?' selected':'')+'>'+g+'</option>'}).join("")+'</select></label>'+
+'<label>Stock in hand<input id="ps" type="number" min="0" step="any" value="'+esc(e.stock)+'"></label><label>Low-stock alert at<input id="pl" type="number" min="0" step="any" value="'+esc(e.low)+'"></label></div>'+
+'<div class="row" style="margin-top:12px"><span></span>'+(edit?'<button class="btn ghost" onclick="edit=null;note=\'\';draw()">Cancel</button>':'')+'<button class="btn" onclick="saveProd()">'+(edit?'Save changes':'Add product')+'</button></div>'+(note?'<p class="msg" role="status">'+esc(note)+'</p>':'')+'</div>';
+var list=S.products.length?'<div class="panel"><h2>Price list</h2><div class="scroll"><table><tr><th>Sl</th><th>Product</th><th class="n">Price</th><th></th></tr>'+
+sorted().map(function(p){return '<tr><td>'+p.sn+'</td><td>'+esc(p.name+(p.pack?" "+p.pack:""))+'</td><td class="n">'+(p.price?m(p.price)+(p.per>0?' × '+p.per+' per '+esc(p.unit):' / '+esc(p.unit)):'Set at billing')+'</td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="edit=P('+p.id+');draw();scrollTo(0,0)">Edit</button> '+
+(confirmId==p.id?'<button class="btn bad sm" onclick="delProd('+p.id+')">Confirm delete</button>':'<button class="btn ghost sm" onclick="confirmId='+p.id+';draw()">Delete</button>')+'</td></tr>'}).join("")+'</table></div></div>':'';
+return form+list}
+function saveProd(){var n=$("pn").value.trim(),pr=parseFloat($("pp").value)||0;
+if(!n){note="Enter a product name.";draw();return}
+var d={sn:parseInt($("pi").value)||nextSn(),name:n,hsn:$("ph").value.trim(),unit:$("pu").value.trim()||"unit",price:pr,per:parseFloat($("pk").value)||0,bagKg:parseFloat($("pb").value)||0,pack:$("pc").value.trim(),fee:$("pf").value===""?null:(parseFloat($("pf").value)||0),gst:+$("pg").value,stock:parseFloat($("ps").value)||0,low:parseFloat($("pl").value)||0};
+if(edit){Object.assign(edit,d)}else{d.id=Date.now();S.products.push(d)}
+edit=null;note="";save();draw()}
+function delProd(id){S.products=S.products.filter(function(p){return p.id!=id});cart=cart.filter(function(l){return l.pid!=id});confirmId=null;save();draw()}
+
+/* ---------- Stock ---------- */
+function stockView(){if(!S.products.length)return '<div class="panel empty">No products yet. Add some in Products.</div>';
+var low=S.products.filter(function(p){return p.stock<=p.low}).length;
+return '<div class="panel"><h2>Stock'+(low?' · <span class="low">'+low+' low</span>':'')+'</h2><div class="scroll"><table><tr><th>Sl</th><th>Product</th><th class="n">In stock</th><th>Receive stock</th></tr>'+
+sorted().map(function(p){var l=p.stock<=p.low;return '<tr><td>'+p.sn+'</td><td>'+esc(p.name)+(l?' <span class="tag low">Low</span>':'')+'</td><td class="n">'+r2(p.stock)+' '+esc(p.unit)+'</td><td><div class="row" style="flex-wrap:nowrap"><input id="r'+p.id+'" type="number" min="0" step="any" placeholder="Qty" aria-label="Quantity received"><button class="btn sm" onclick="recv('+p.id+')">Add</button></div></td></tr>'}).join("")+'</table></div></div>'}
+function recv(id){var q=parseFloat($("r"+id).value);if(!(q>0))return;P(id).stock+=q;save();draw()}
+
+/* ---------- Settings ---------- */
+function setView(){var b=S.biz;
+return '<div class="panel"><h2>Business details</h2><div class="grid">'+
+'<label>Business name (top of bill)<input id="bn" value="'+esc(b.name)+'"></label><label>Mobile no. (shown on estimate)<input id="bm" type="tel" value="'+esc(b.phone)+'"></label>'+
+'<label>GSTIN<input id="bg" value="'+esc(b.gstin)+'"></label><label>Address<input id="ba" value="'+esc(b.addr)+'"></label>'+
+'<label>Estimate prefix<input id="be" value="'+esc(b.estPrefix||"EST-")+'"></label><label>Next estimate number<input id="by" type="number" min="1" value="'+(b.nextEst||1)+'"></label>'+
+'<label>Association fee, 30 kg bag (₹)<input id="b3" type="number" min="0" step="any" value="'+b.fee30+'"></label><label>Association fee, 50 kg bag (₹)<input id="b5" type="number" min="0" step="any" value="'+b.fee50+'"></label><label>Invoice prefix<input id="bp" value="'+esc(b.prefix)+'"></label><label>Next invoice number<input id="bx" type="number" min="1" value="'+b.next+'"></label></div>'+
+'<div class="row" style="margin-top:12px"><span></span><button class="btn" onclick="saveSet()">Save details</button></div>'+(note?'<p class="msg ok" role="status">'+esc(note)+'</p>':'')+'</div>'+
+'<div class="panel"><h2>Where your data lives</h2><p class="mute" style="margin:0">Bills, products and stock are saved in this browser on this device. A phone and a computer keep separate data, and clearing browser data erases it.</p></div>'}
+function saveSet(){var b=S.biz;b.name=$("bn").value.trim()||"My Food Traders";b.phone=$("bm").value.trim();b.gstin=$("bg").value.trim();b.addr=$("ba").value.trim();
+b.estPrefix=$("be").value;b.nextEst=Math.max(1,parseInt($("by").value)||1);b.fee30=parseFloat($("b3").value)||0;b.fee50=parseFloat($("b5").value)||0;b.prefix=$("bp").value;b.next=Math.max(1,parseInt($("bx").value)||1);note="Saved.";save();draw()}
+draw();
+</script>
+</body>
+</html>
