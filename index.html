@@ -70,13 +70,46 @@ td input{margin:0;padding:6px;min-width:64px}
   .est{max-width:100%;margin:0 auto;break-inside:avoid;page-break-inside:avoid}
   .inv{margin:0!important;padding:0!important;break-inside:avoid}
 }
+
+#app-shell[hidden],#login-screen[hidden]{display:none!important}
+#login-screen{min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg)}
+.login-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:24px;box-shadow:0 12px 36px rgba(0,0,0,.08)}
+.login-card h2{font-size:22px;margin:0 0 6px}
+.login-card p{color:var(--mute);margin:0 0 18px}
+.login-card label{margin:12px 0}
+.login-card .btn{width:100%;margin-top:10px}
+#cloud-status{font-size:11px;color:var(--mute);padding:0 14px 8px;text-align:right}
+@media print{#login-screen{display:none!important}}
 </style>
 </head>
 <body>
+<section id="login-screen">
+  <div class="login-card">
+    <h2>Wholesale Billing</h2>
+    <p>Sign in to access your shared billing workspace.</p>
+    <form onsubmit="loginShared(event)">
+      <label>Login ID (email)
+        <input id="login-email" type="email" autocomplete="username" required placeholder="Enter your shared login ID">
+      </label>
+      <label>Password
+        <input id="login-password" type="password" autocomplete="current-password" required placeholder="Enter your password">
+      </label>
+      <button class="btn" id="login-button" type="submit">Login</button>
+      <p id="login-error" class="msg" role="alert"></p>
+    </form>
+    <p style="font-size:12px;margin:14px 0 0">The same account can be used on all your devices. Accounts are created by the administrator in Supabase.</p>
+  </div>
+</section>
+<div id="app-shell" hidden>
 <header><div class="bar"><h1 id="bizname">Wholesale Billing</h1>
-<nav role="tablist" id="tabs"></nav></div></header>
+<nav role="tablist" id="tabs"></nav></div><div id="cloud-status">Cloud: connecting…</div><div class="bar" style="padding-top:0;padding-bottom:8px;text-align:right"><button class="btn ghost sm" onclick="logoutShared()">Log out</button></div></header>
 <main id="view"></main><datalist id="packs"></datalist>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+// Add your Supabase project URL and anon/publishable key here before deployment.
+var SUPABASE_URL="https://bfdwcnokofeezlzwelgn.supabase.co";
+var SUPABASE_ANON_KEY="sb_publishable__aiE1Dj4U6AVOTnKOcMdYA_qy-WrZKk";
+var sb=null, authSession=null, cloudChannel=null, cloudSaveTimer=null, cloudBusy=false;
 var PACKS=["10gm","40gm","50gm","100gm","200gm","250gm","1/2kg","1kg","5kg","10kg"];
 var TABS=[["bill","New bill"],["inv","Bills"],["prod","Products"],["stock","Stock"],["set","Settings"]];
 var S={biz:{name:"My Food Traders",gstin:"",addr:"",phone:"",next:1,prefix:"INV-",nextEst:1,estPrefix:"EST-"},products:[],invoices:[]};
@@ -91,7 +124,101 @@ if(!S.products.length&&!S.invoices.length){S.products=[
 {id:5,name:"Kishmish 250g",hsn:"0806",unit:"kg",price:470,gst:12,stock:25,low:5},
 {id:6,name:"Black Tilli 250g",hsn:"1207",unit:"kg",price:215,gst:5,stock:60,low:10}]}
 S.products.forEach(function(p,i){if(!p.sn)p.sn=i+1});S.biz.phone=S.biz.phone||"";if(S.biz.fee30==null)S.biz.fee30=4;if(S.biz.fee50==null)S.biz.fee50=6;
-function save(){try{localStorage.setItem("wb1",JSON.stringify(S))}catch(e){}}
+
+function save(){
+  try{localStorage.setItem("wb1",JSON.stringify(S))}catch(e){}
+  if(authSession && sb){
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer=setTimeout(pushCloudState,250);
+  }
+}
+async function pushCloudState(){
+  if(!authSession||!sb||cloudBusy)return;
+  cloudBusy=true;
+  try{
+    var result=await sb.from("wholesale_app_state").upsert(
+      {user_id:authSession.user.id,id:1,data:S,updated_at:new Date().toISOString()},
+      {onConflict:"user_id,id"}
+    );
+    if(result.error)throw result.error;
+    setCloudStatus("Cloud: synced");
+  }catch(e){
+    setCloudStatus("Cloud sync error: "+(e.message||"Please check connection"));
+    console.error("Cloud save failed",e);
+  }finally{cloudBusy=false}
+}
+function setCloudStatus(s){var el=$("cloud-status");if(el)el.textContent=s}
+async function loadCloudState(){
+  setCloudStatus("Cloud: loading data…");
+  var result=await sb.from("wholesale_app_state").select("data").eq("user_id",authSession.user.id).eq("id",1).maybeSingle();
+  if(result.error)throw result.error;
+  if(result.data&&result.data.data){
+    S=result.data.data;
+    S.biz=S.biz||{name:"My Food Traders",next:1,prefix:"INV-",nextEst:1,estPrefix:"EST-"};
+    S.products=S.products||[];S.invoices=S.invoices||[];
+    try{localStorage.setItem("wb1",JSON.stringify(S))}catch(e){}
+  }else{
+    // First sign-in: migrate the current device's saved billing data to the cloud.
+    await pushCloudState();
+  }
+  draw();
+  setCloudStatus("Cloud: synced");
+  startCloudRealtime();
+}
+function startCloudRealtime(){
+  if(cloudChannel)sb.removeChannel(cloudChannel);
+  cloudChannel=sb.channel("wholesale-billing-live")
+    .on("postgres_changes",{event:"UPDATE",schema:"public",table:"wholesale_app_state",filter:"user_id=eq."+authSession.user.id},function(payload){
+      if(!payload.new||!payload.new.data)return;
+      S=payload.new.data;
+      try{localStorage.setItem("wb1",JSON.stringify(S))}catch(e){}
+      draw();
+      setCloudStatus("Cloud: live update received");
+    }).subscribe(function(status){
+      if(status==="SUBSCRIBED")setCloudStatus("Cloud: live");
+    });
+}
+async function loginShared(ev){
+  ev.preventDefault();
+  var email=$("login-email").value.trim(),password=$("login-password").value;
+  $("login-error").textContent="";
+  $("login-button").disabled=true;$("login-button").textContent="Signing in…";
+  try{
+    if(!sb)throw new Error("Supabase is not configured. Add your project URL and anon key in the HTML file first.");
+    var r=await sb.auth.signInWithPassword({email:email,password:password});
+    if(r.error)throw r.error;
+    authSession=r.data.session;
+    $("login-screen").hidden=true;$("app-shell").hidden=false;
+    await loadCloudState();
+  }catch(e){$("login-error").textContent=e.message||"Login failed."}
+  finally{$("login-button").disabled=false;$("login-button").textContent="Login"}
+}
+async function logoutShared(){
+  if(sb)await sb.auth.signOut();
+  authSession=null;
+  if(cloudChannel){sb.removeChannel(cloudChannel);cloudChannel=null}
+  $("app-shell").hidden=true;$("login-screen").hidden=false;
+}
+async function initCloudApp(){
+  if(!window.supabase||SUPABASE_URL.indexOf("YOUR_")===0||SUPABASE_ANON_KEY.indexOf("YOUR_")===0){
+    $("login-error").textContent="Setup required: add your Supabase project URL and anon key to this HTML file.";
+    return;
+  }
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  var r=await sb.auth.getSession();
+  if(r.data.session){
+    authSession=r.data.session;$("login-screen").hidden=true;$("app-shell").hidden=false;
+    try{await loadCloudState()}catch(e){setCloudStatus("Cloud error: "+e.message);alert("Could not load cloud data: "+e.message)}
+  }
+  sb.auth.onAuthStateChange(async function(event,session){
+    if(event==="SIGNED_OUT"){authSession=null;$("app-shell").hidden=true;$("login-screen").hidden=false}
+    else if(event==="SIGNED_IN"&&session&&!authSession){
+      authSession=session;$("login-screen").hidden=true;$("app-shell").hidden=false;
+      try{await loadCloudState()}catch(e){setCloudStatus("Cloud error: "+e.message)}
+    }
+  });
+}
+
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function m(n){return "₹"+(Math.round(n*100)/100).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
@@ -322,10 +449,10 @@ return '<div class="panel"><h2>Business details</h2><div class="grid">'+
 '<label>Estimate prefix<input id="be" value="'+esc(b.estPrefix||"EST-")+'"></label><label>Next estimate number<input id="by" type="number" min="1" value="'+(b.nextEst||1)+'"></label>'+
 '<label>Association fee, 30 kg bag (₹)<input id="b3" type="number" min="0" step="any" value="'+b.fee30+'"></label><label>Association fee, 50 kg bag (₹)<input id="b5" type="number" min="0" step="any" value="'+b.fee50+'"></label><label>Invoice prefix<input id="bp" value="'+esc(b.prefix)+'"></label><label>Next invoice number<input id="bx" type="number" min="1" value="'+b.next+'"></label></div>'+
 '<div class="row" style="margin-top:12px"><span></span><button class="btn" onclick="saveSet()">Save details</button></div>'+(note?'<p class="msg ok" role="status">'+esc(note)+'</p>':'')+'</div>'+
-'<div class="panel"><h2>Where your data lives</h2><p class="mute" style="margin:0">Bills, products and stock are saved in this browser on this device. A phone and a computer keep separate data, and clearing browser data erases it.</p></div>'}
+'<div class="panel"><h2>Where your data lives</h2><p class="mute" style="margin:0">Bills, products, stock and business settings are synchronised through your Supabase cloud account. Keep your login credentials private and do not share your Supabase service-role key.</p></div>'}
 function saveSet(){var b=S.biz;b.name=$("bn").value.trim()||"My Food Traders";b.phone=$("bm").value.trim();b.gstin=$("bg").value.trim();b.addr=$("ba").value.trim();
 b.estPrefix=$("be").value;b.nextEst=Math.max(1,parseInt($("by").value)||1);b.fee30=parseFloat($("b3").value)||0;b.fee50=parseFloat($("b5").value)||0;b.prefix=$("bp").value;b.next=Math.max(1,parseInt($("bx").value)||1);note="Saved.";save();draw()}
-draw();
+initCloudApp();
 </script>
 </body>
 </html>
