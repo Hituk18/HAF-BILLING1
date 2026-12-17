@@ -114,7 +114,7 @@ var PACKS=["10gm","40gm","50gm","100gm","200gm","250gm","1/2kg","1kg","5kg","10k
 var TABS=[["bill","New bill"],["inv","Bills"],["prod","Products"],["stock","Stock"],["set","Settings"]];
 var S={biz:{name:"My Food Traders",gstin:"",addr:"",phone:"",next:1,prefix:"INV-",nextEst:1,estPrefix:"EST-"},products:[],invoices:[]};
 function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
-var cart=[],cust={name:"",phone:"",gstin:"",inter:false,gst:false},billDate=today(),tab="bill",viewInv=null,note="",vmsg="",vok=true,vtxt="",listening=false,rec=null,confirmId=null,confirmB=null,viewPrev=false,imgNote="",imgData="",imgFor=null,edit=null;
+var cart=[],cust={name:"",phone:"",gstin:"",inter:false,gst:false},billDate=today(),tab="bill",viewInv=null,note="",vmsg="",vok=true,vtxt="",listening=false,rec=null,confirmId=null,confirmB=null,viewPrev=false,imgNote="",imgData="",imgFor=null,edit=null,editingBill=null;
 try{var raw=localStorage.getItem("wb1");if(raw){S=JSON.parse(raw)}}catch(e){}
 if(!S.products.length&&!S.invoices.length){S.products=[
 {id:1,name:"Arrow Atta 50 kg",hsn:"1101",unit:"bag",price:1870,gst:5,stock:40,low:10},
@@ -257,7 +257,7 @@ return '<tr><td>'+p.sn+'</td><td>'+esc(cname(p,l))+'</td>'+'<td><input list="pac
 '<td><input type="number" min="0" step="any" value="'+(l.rate||"")+'" placeholder="Rate" onchange="setL('+i+',\'rate\',this.value)" aria-label="Rate"></td>'+
 (cust.gst?'<td class="n">'+p.gst+'%</td><td class="n">'+m(lineAmt(l))+'</td>':'<td><input type="number" min="0" step="any" value="'+r2(l.amt!=null?l.amt:lineAmt(l))+'" onchange="setL('+i+',\'amt\',this.value)" aria-label="Amount"></td>')+
 '<td><button class="btn ghost sm" onclick="cart.splice('+i+',1);draw()">Remove</button></td></tr>'}).join("");
-return '<div class="panel"><h2>Customer</h2><div class="grid">'+
+return (editingBill?'<div class="panel" style="border:2px solid var(--acc)"><strong>Editing bill: '+esc(editingBill.no)+'</strong><div class="row" style="margin-top:8px"><span class="mute">Changes update this saved bill.</span><button class="btn ghost sm" onclick="cancelEditBill()">Cancel editing</button></div></div>':'')+'<div class="panel"><h2>Customer</h2><div class="grid">'+
 '<label>Customer / place<input id="cn" value="'+esc(cust.name)+'" onchange="cust.name=this.value"></label>'+
 '<label>Phone<input id="cp" type="tel" value="'+esc(cust.phone)+'" onchange="cust.phone=this.value"></label>'+
 '<label>Date<input id="cd" type="date" value="'+billDate+'" onchange="billDate=this.value"></label>'+
@@ -332,15 +332,17 @@ if(!cust.name.trim()){note="Enter the customer name.";draw();return}
 var lines=[];
 for(var i=0;i<cart.length;i++){var l=cart[i],p=P(l.pid);if(!(l.qty>0)&&!(l.kgs>0)){note="Enter a quantity or the kg sold for "+p.name+".";draw();return}
 if(!(l.rate>0)&&!(l.amt>0)){note="Enter the rate for "+p.name+".";draw();return}
-if(sameUnit(l,p)&&l.qty>p.stock){note="Only "+p.stock+" "+p.unit+" of "+p.name+" in stock. Lower the quantity or add stock.";draw();return}
-lines.push({name:cname(p,l),hsn:p.hsn,unit:l.unit,qty:l.qty,rate:l.rate,per:l.per,fee:l.fee,kgs:l.kgs,gst:cust.gst?p.gst:0,amt:cust.gst?null:l.amt})}
+if(sameUnit(l,p)){var oldQty=0;if(editingBill&&editingBill.sd)editingBill.sd.forEach(function(x){if(x.pid==p.id)oldQty+=Number(x.q)||0});var available=p.stock+oldQty;if(l.qty>available){note="Only "+available+" "+p.unit+" of "+p.name+" available for this edit. Lower the quantity or add stock.";draw();return}}
+lines.push({pid:p.id,pack:l.pack||"",name:cname(p,l),hsn:p.hsn,unit:l.unit,qty:l.qty,rate:l.rate,per:l.per,fee:l.fee,kgs:l.kgs,gst:cust.gst?p.gst:0,amt:cust.gst?null:l.amt})}
 var c=calc(lines,cust.inter,cust.gst),est=!cust.gst;
-var inv={est:est,no:est?(S.biz.estPrefix||"EST-")+String(S.biz.nextEst||1).padStart(4,"0"):S.biz.prefix+String(S.biz.next).padStart(4,"0"),date:billDate,cust:JSON.parse(JSON.stringify(cust)),lines:lines,c:c};
-if(prev){viewInv=inv;viewPrev=true;draw();scrollTo(0,0);return}
+var inv={est:est,no:editingBill?editingBill.no:(est?(S.biz.estPrefix||"EST-")+String(S.biz.nextEst||1).padStart(4,"0"):S.biz.prefix+String(S.biz.next||1).padStart(4,"0")),date:billDate,cust:JSON.parse(JSON.stringify(cust)),lines:lines,c:c};
+if(prev){if(editingBill)inv.sd=editingBill.sd||[];viewInv=inv;viewPrev=true;draw();scrollTo(0,0);return}
 inv.sd=cart.filter(function(l){return sameUnit(l,P(l.pid))}).map(function(l){return{pid:l.pid,q:l.qty}});
-cart.forEach(function(l){var p=P(l.pid);if(sameUnit(l,p))p.stock-=l.qty});
-if(est)S.biz.nextEst=(S.biz.nextEst||1)+1;else S.biz.next++;
-S.invoices.unshift(inv);save();cart=[];cust={name:"",phone:"",gstin:"",inter:false,gst:cust.gst};billDate=today();vmsg="";viewPrev=false;viewInv=inv;draw();if(after)shareBill(after)}
+if(editingBill){(editingBill.sd||[]).forEach(function(x){var p=P(x.pid);if(p)p.stock+=Number(x.q)||0});cart.forEach(function(l){var p=P(l.pid);if(p&&sameUnit(l,p))p.stock-=l.qty});var ix=S.invoices.indexOf(editingBill);if(ix>=0)S.invoices[ix]=inv;editingBill=null}
+else{cart.forEach(function(l){var p=P(l.pid);if(sameUnit(l,p))p.stock-=l.qty});if(est)S.biz.nextEst=(S.biz.nextEst||1)+1;else S.biz.next++;S.invoices.unshift(inv)}
+save();cart=[];cust={name:"",phone:"",gstin:"",inter:false,gst:cust.gst};billDate=today();vmsg="";viewPrev=false;viewInv=inv;draw();if(after)shareBill(after)}
+function editBill(v){editingBill=v;viewInv=null;viewPrev=false;tab="bill";confirmB=null;cust=JSON.parse(JSON.stringify(v.cust||{name:"",phone:"",gstin:"",inter:false,gst:!v.est}));cust.gst=!v.est;billDate=v.date||today();cart=(v.lines||[]).map(function(l){var p=P(l.pid);if(!p)p=S.products.filter(function(x){return String(l.name||"").toLowerCase().indexOf(String(x.name||"").toLowerCase())===0}).sort(function(a,b){return b.name.length-a.name.length})[0];if(!p)return null;return{pid:p.id,pack:l.pack||"",qty:Number(l.qty)||0,unit:l.unit||p.unit,rate:Number(l.rate)||0,per:Number(l.per)||0,fee:Number(l.fee)||0,kgs:Number(l.kgs)||0,amt:l.amt==null?null:Number(l.amt)}}).filter(Boolean);note="";vmsg="";draw();scrollTo(0,0)}
+function cancelEditBill(){editingBill=null;cart=[];cust={name:"",phone:"",gstin:"",inter:false,gst:false};billDate=today();note="";vmsg="";tab="inv";viewInv=null;viewPrev=false;draw()}
 function invoiceView(){var v=viewInv;if(viewPrev)return '<div class="row noprint" style="margin-bottom:12px;justify-content:space-between"><button class="btn ghost" onclick="viewInv=null;viewPrev=false;draw()">Back to edit</button><span class="mute">Preview only — nothing saved yet.</span><button class="btn ghost" onclick="window.print()">Print preview</button><button class="btn" onclick="viewInv=null;viewPrev=false;draw();saveBill()">Save bill</button></div>'+(v.est?estView(v):gstView(v));
 var back='<div class="row noprint" style="margin-bottom:12px;justify-content:space-between"><button class="btn ghost" onclick="go(\'inv\')">Back to bills</button><button class="btn" onclick="shareBill(\'share\')">Share as image</button><button class="btn" onclick="shareBill(\'print\')">Print</button>'+(confirmB===v?'<button class="btn bad sm" onclick="delBill(viewInv)">Confirm delete</button>':'<button class="btn ghost sm" onclick="confirmB=viewInv;draw()">Delete bill</button>')+'</div>';
 return back+(imgFor===v&&imgNote?'<p class="msg ok noprint" role="status">'+esc(imgNote)+'</p>':'')+(imgFor===v&&imgData?'<div class="noprint mute" style="margin-bottom:8px">Press and hold the image to save or share it.</div><img src="'+imgData+'" alt="Bill image" style="max-width:100%;border:1px solid var(--line);margin-bottom:12px">':'')+(v.est?estView(v):gstView(v))}
@@ -412,7 +414,7 @@ function listView(){
 if(!S.invoices.length)return '<div class="panel empty">No bills yet. Create your first one in New bill.</div>';
 var sum=S.invoices.reduce(function(a,i){return a+i.c.total},0);
 return '<div class="panel"><h2>Bills ('+S.invoices.length+') · Total '+m(sum)+'</h2><div class="scroll"><table><tr><th>No</th><th>Date</th><th>Customer</th><th class="n">Total</th><th></th></tr>'+
-S.invoices.map(function(v,i){return '<tr><td>'+esc(v.no)+(v.est?' <span class="tag">Estimate</span>':'')+'</td><td>'+fd(v.date)+'</td><td>'+esc(v.cust.name)+'</td><td class="n">'+m(v.c.total)+'</td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="viewInv=S.invoices['+i+'];draw()">Open</button> '+(confirmB===S.invoices[i]?'<button class="btn bad sm" onclick="delBill(S.invoices['+i+'])">Confirm delete</button>':'<button class="btn ghost sm" onclick="confirmB=S.invoices['+i+'];draw()">Delete</button>')+'</td></tr>'}).join("")+'</table></div></div>'}
+S.invoices.map(function(v,i){return '<tr><td>'+esc(v.no)+(v.est?' <span class="tag">Estimate</span>':'')+'</td><td>'+fd(v.date)+'</td><td>'+esc(v.cust.name)+'</td><td class="n">'+m(v.c.total)+'</td><td style="white-space:nowrap"><button class="btn ghost sm" onclick="viewInv=S.invoices['+i+'];draw()">Open</button> <button class="btn ghost sm" onclick="editBill(S.invoices['+i+'])">Edit</button> ' +(confirmB===S.invoices[i]?'<button class="btn bad sm" onclick="delBill(S.invoices['+i+'])">Confirm delete</button>':'<button class="btn ghost sm" onclick="confirmB=S.invoices['+i+'];draw()">Delete</button>')+'</td></tr>'}).join("")+'</table></div></div>'}
 
 /* ---------- Products ---------- */
 function prodView(){var e=edit||{sn:nextSn(),name:"",hsn:"",unit:"bag",price:"",gst:5,stock:0,low:5};
